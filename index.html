@@ -273,6 +273,19 @@
   .inst-dot.error { background: var(--red);    animation: none; }
   @keyframes blink { 0%,100%{opacity:0.2} 50%{opacity:1} }
 
+  .inst-retry {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 7px; color: var(--text-mid);
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    padding: 4px 10px; cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    white-space: nowrap; flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    display: none;
+  }
+  .inst-retry:hover { border-color: var(--border2); color: var(--text); }
+  .inst-retry.visible { display: block; }
+
   .mobile-note {
     display: none; width: 100%; max-width: 720px; margin-top: 14px;
     padding: 11px 16px; border-radius: 10px;
@@ -369,6 +382,7 @@
       <div class="inst-label" id="inst-label">Loading instance list…</div>
       <div class="inst-sub" id="inst-sub">Powered by cobalt open-source network</div>
     </div>
+    <button class="inst-retry" id="inst-retry">Retry</button>
     <div class="inst-dot" id="inst-dot"></div>
   </div>
 </div>
@@ -381,20 +395,28 @@
 // ─────────────────────────────────────────────────────────
 //  Config
 // ─────────────────────────────────────────────────────────
-// The instances list endpoint — returns array of cobalt instances
-// Format ref: https://instances.cobalt.best/api
-const INSTANCE_LIST_URL = 'https://instances.cobalt.best/instances.json';
-
-// Hard-coded fallbacks in case the list API is down
-// These are community instances with cors:true, auth:false as of early 2026
-const FALLBACK_INSTANCES = [
-  'https://co.wuk.sh',
-  'https://cobalt.urduhack.com',
-  'https://cobalt.api.timelessnesses.me',
-  'https://api.co.rooot.gay',
+// Instance list endpoints — tried in order until one succeeds
+// The primary endpoint blocks default user-agents; we try it first,
+// then fall back to alternative mirrors that may be more permissive.
+const INSTANCE_LIST_URLS = [
+  'https://instances.cobalt.best/instances.json',
+  'https://instances.cobalt.best/api/instances.json',
 ];
 
-const MAX_ATTEMPTS = 8; // how many instances to race in parallel
+// Hard-coded fallbacks in case every instance list endpoint is down
+const FALLBACK_INSTANCES = [
+  'https://cobalt.api.timelessnesses.me',
+  'https://api.cobalt.tools',
+  'https://cobalt.urduhack.com',
+  'https://api.co.rooot.gay',
+  'https://co.wuk.sh',
+];
+
+const MAX_ATTEMPTS    = 8; // how many instances to race in parallel
+const CACHE_KEY       = 'shortsdrop_instances';
+const CACHE_TTL_MS    = 60 * 60 * 1000; // 1 hour
+const MAX_RETRIES     = 2;  // up to 3 total attempts (initial + 2 retries)
+const RETRY_BASE_MS   = 1500; // exponential backoff base
 
 // ─────────────────────────────────────────────────────────
 //  State
@@ -433,6 +455,7 @@ const instIcon   = document.getElementById('inst-icon');
 const instLabel  = document.getElementById('inst-label');
 const instSub    = document.getElementById('inst-sub');
 const instDot    = document.getElementById('inst-dot');
+const instRetry  = document.getElementById('inst-retry');
 
 // ─────────────────────────────────────────────────────────
 //  URL helpers
@@ -472,12 +495,13 @@ function videoId(raw) {
 // ─────────────────────────────────────────────────────────
 //  UI helpers
 // ─────────────────────────────────────────────────────────
-function setInst(state, label, sub) {
+function setInst(state, label, sub, showRetry) {
   instBar.className   = state === 'ok' ? 'ok' : state === 'error' ? 'error' : state === 'warn' ? 'warn' : '';
   instLabel.textContent = label;
   instSub.textContent   = sub || 'Cobalt open-source network';
   instDot.className     = 'inst-dot' + (state !== 'loading' ? ` ${state}` : '');
   instIcon.textContent  = state === 'ok' ? '✓' : state === 'error' ? '✕' : state === 'warn' ? '⚠️' : '🔌';
+  instRetry.className   = showRetry ? 'inst-retry visible' : 'inst-retry';
 }
 
 function setProgress(pct, label) {
@@ -527,45 +551,117 @@ function validateInput(val) {
 // ─────────────────────────────────────────────────────────
 //  Instance loading
 // ─────────────────────────────────────────────────────────
+// ── localStorage cache helpers ──
+function getCachedInstances() {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (!raw) return null;
+    const { ts, pool } = JSON.parse(raw);
+    if (Date.now() - ts > CACHE_TTL_MS || !Array.isArray(pool) || pool.length === 0) {
+      localStorage.removeItem(CACHE_KEY);
+      return null;
+    }
+    return pool;
+  } catch { return null; }
+}
+
+function setCachedInstances(pool) {
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), pool })); }
+  catch { /* quota errors etc — non-fatal */ }
+}
+
+// ── Parse raw instance list into a usable pool ──
+function parseInstanceList(list) {
+  if (!Array.isArray(list)) return [];
+  const valid = list.filter(i =>
+    i.online === true &&
+    i.info?.auth  === false &&
+    i.info?.cors  === true  &&
+    (i.services?.['youtube shorts'] === true || i.services?.['youtube_shorts'] === true)
+  );
+  valid.sort((a, b) => (b.score || 0) - (a.score || 0));
+  return valid.slice(0, 8).map(i => `${i.protocol || 'https'}://${i.api}`);
+}
+
+// ── Fetch with retry + multiple endpoints ──
+async function fetchInstanceList() {
+  let lastErr = null;
+  for (const url of INSTANCE_LIST_URLS) {
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      if (attempt > 0) {
+        await new Promise(r => setTimeout(r, RETRY_BASE_MS * Math.pow(2, attempt - 1)));
+        setInst('loading', `Retrying instance list (${attempt + 1}/${MAX_RETRIES + 1})…`);
+      }
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+  }
+  throw lastErr || new Error('All endpoints failed');
+}
+
 async function loadInstances() {
+  // 1) Check localStorage cache first
+  const cached = getCachedInstances();
+  if (cached) {
+    instancePool = cached;
+    setInst('ok',
+      `${instancePool.length} instance${instancePool.length > 1 ? 's' : ''} ready`,
+      `Best: ${instancePool[0].replace('https://', '')} (cached)`
+    );
+    if (isValidShorts(urlInput.value)) mainBtn.disabled = false;
+    // Refresh cache in background (non-blocking)
+    refreshInstancesQuietly();
+    return;
+  }
+
+  // 2) Fetch fresh list with retries
   setInst('loading', 'Loading instance list…', 'Cobalt open-source network');
   try {
-    const res  = await fetch(INSTANCE_LIST_URL, { signal: AbortSignal.timeout(8000) });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const list = await res.json();
+    const list = await fetchInstanceList();
+    const pool = parseInstanceList(list);
 
-    // Filter: online + no auth + CORS enabled + supports youtube shorts
-    // Schema: { api, protocol, online, info: { auth, cors }, services: { "youtube shorts": true } }
-    const valid = list.filter(i =>
-      i.online === true &&
-      i.info?.auth  === false &&
-      i.info?.cors  === true  &&
-      i.services?.['youtube shorts'] === true
-    );
+    if (pool.length === 0) throw new Error('No eligible instances found');
 
-    // Sort by score descending (higher = more reliable), take top 8
-    valid.sort((a, b) => (b.score || 0) - (a.score || 0));
-    instancePool = valid.slice(0, 8).map(i => `${i.protocol || 'https'}://${i.api}`);
-
-    if (instancePool.length === 0) throw new Error('No eligible instances');
+    instancePool = pool;
+    setCachedInstances(pool);
 
     setInst('ok',
       `${instancePool.length} instance${instancePool.length > 1 ? 's' : ''} ready`,
       `Best: ${instancePool[0].replace('https://', '')}`
     );
-
-    // Re-enable button if URL was already typed
     if (isValidShorts(urlInput.value)) mainBtn.disabled = false;
 
   } catch (err) {
-    // Use fallbacks silently
+    // 3) Use fallbacks
     instancePool = [...FALLBACK_INSTANCES];
     setInst('warn',
       'Using fallback instances',
-      `Instance list unavailable — ${err.message}`
+      `Instance list unavailable — ${err.message}`,
+      true  // show Retry button
     );
     if (isValidShorts(urlInput.value)) mainBtn.disabled = false;
   }
+}
+
+// Non-blocking background refresh — updates cache if successful
+async function refreshInstancesQuietly() {
+  try {
+    const list = await fetchInstanceList();
+    const pool = parseInstanceList(list);
+    if (pool.length > 0) {
+      instancePool = pool;
+      setCachedInstances(pool);
+      setInst('ok',
+        `${instancePool.length} instance${instancePool.length > 1 ? 's' : ''} ready`,
+        `Best: ${instancePool[0].replace('https://', '')}`
+      );
+    }
+  } catch { /* silent — cache is still valid */ }
 }
 
 // ─────────────────────────────────────────────────────────
@@ -731,6 +827,8 @@ clearBtn.addEventListener('click', () => {
   btnIcon.textContent  = '↓';
   btnLabel.textContent = 'Download MP4';
 });
+
+instRetry.addEventListener('click', () => loadInstances());
 
 againBtn.addEventListener('click', () => {
   outputSec.classList.remove('visible');
