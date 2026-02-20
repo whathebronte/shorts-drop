@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>ShortsDrop — YouTube Shorts Downloader</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&display=swap');
+  @import url('https://api.fontshare.com/v2/css?f[]=clash-display@400,500,600,700&display=swap');
+
+  :root {
+    --bg:         #111218;
+    --surface:    #1a1b26;
+    --surface2:   #22243a;
+    --surface3:   #0f1017;
+    --border:     #2a2d47;
+    --border2:    #333660;
+    --accent:     #6c63ff;
+    --accent2:    #9d8fff;
+    --accent-dim: #6c63ff1a;
+    --text:       #e8e8f0;
+    --text-mid:   #7b7d99;
+    --text-dim:   #3e4060;
+    --orange:     #f97316;
+    --green:      #34d399;
+    --red:        #f87171;
+    --radius:     16px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 16px 80px;
+  }
+
+  /* ── HEADER ─────────────────────────────────────── */
+  header { width: 100%; max-width: 720px; margin-bottom: 36px; }
+
+  .eyebrow {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--accent2); margin-bottom: 10px;
+  }
+  .eyebrow span { opacity: 0.5; margin-right: 6px; }
+
+  .logo {
+    font-family: 'Clash Display', 'Syne', sans-serif;
+    font-size: clamp(30px, 7vw, 44px);
+    font-weight: 700; letter-spacing: -1.5px; line-height: 1;
+    color: var(--text); margin-bottom: 12px;
+  }
+  .logo em { font-style: normal; color: var(--accent2); }
+
+  .tagline {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px; color: var(--text-mid); line-height: 1.7;
+  }
+
+  /* ── CARD ───────────────────────────────────────── */
+  .card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); width: 100%; max-width: 720px; overflow: hidden;
+  }
+
+  .section-header {
+    padding: 18px 22px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 12px;
+  }
+
+  .section-num {
+    font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500;
+    color: var(--accent2); background: var(--accent-dim);
+    border: 1px solid var(--accent); border-radius: 6px;
+    padding: 3px 8px; letter-spacing: 0.04em; flex-shrink: 0;
+  }
+
+  .section-title {
+    font-family: 'Clash Display', 'Syne', sans-serif;
+    font-size: 16px; font-weight: 600; color: var(--text); letter-spacing: -0.3px;
+  }
+
+  /* ── INPUT ──────────────────────────────────────── */
+  .input-section { padding: 22px; border-bottom: 1px solid var(--border); }
+
+  .field-label {
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    letter-spacing: 0.1em; text-transform: uppercase;
+    color: var(--text-mid); margin-bottom: 10px;
+  }
+
+  .input-wrap { display: flex; gap: 10px; align-items: stretch; }
+
+  .url-input {
+    flex: 1; background: var(--surface3);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 16px; font-family: 'DM Mono', monospace;
+    font-size: 13px; color: var(--text); outline: none;
+    transition: border-color 0.15s; min-width: 0;
+  }
+  .url-input::placeholder { color: var(--text-dim); }
+  .url-input:focus         { border-color: var(--border2); }
+  .url-input.valid         { border-color: rgba(52,211,153,0.45); }
+  .url-input.invalid       { border-color: rgba(248,113,113,0.45); }
+
+  .paste-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text-mid);
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    padding: 0 16px; cursor: pointer;
+    transition: border-color 0.15s, color 0.15s;
+    white-space: nowrap; flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .paste-btn:hover { border-color: var(--border2); color: var(--text); }
+
+  .url-chip {
+    margin-top: 8px; display: none;
+    align-items: center; gap: 8px;
+    font-family: 'DM Mono', monospace; font-size: 11px;
+  }
+  .url-chip.visible { display: flex; }
+  .chip-dot { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
+  .url-chip.ok  { color: var(--green); }
+  .url-chip.ok  .chip-dot { background: var(--green); }
+  .url-chip.err { color: var(--red); }
+  .url-chip.err .chip-dot { background: var(--red); }
+
+  /* ── ERROR BOX ──────────────────────────────────── */
+  .error-box {
+    margin: 0 22px 4px; padding: 12px 14px;
+    border-radius: 8px; border: 1px solid rgba(248,113,113,0.4);
+    background: rgba(248,113,113,0.07);
+    display: none; align-items: flex-start; gap: 10px;
+    font-family: 'DM Mono', monospace; font-size: 12px;
+    color: var(--red); line-height: 1.6;
+  }
+  .error-box.visible { display: flex; }
+
+  /* ── BUTTONS ────────────────────────────────────── */
+  .btn-row { padding: 16px 22px; display: flex; flex-direction: column; gap: 10px; }
+
+  .btn-clear {
+    width: 100%; background: var(--surface2);
+    border: 1px solid var(--border); color: var(--text);
+    font-family: 'Syne', sans-serif; font-weight: 600; font-size: 15px;
+    border-radius: 10px; padding: 14px; cursor: pointer;
+    transition: border-color 0.15s; display: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn-clear.visible { display: block; }
+  .btn-clear:hover { border-color: var(--border2); }
+
+  .btn-download {
+    width: 100%; background: var(--accent); color: #fff;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 15px;
+    border: none; border-radius: 10px; padding: 15px; cursor: pointer;
+    transition: opacity 0.15s;
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn-download:hover:not(:disabled) { opacity: 0.85; }
+  .btn-download:disabled { background: var(--surface2); color: var(--text-dim); cursor: not-allowed; }
+
+  /* ── PROGRESS ───────────────────────────────────── */
+  #status-panel { display: none; padding: 0 22px 20px; }
+  #status-panel.visible { display: block; }
+
+  .status-track { height: 3px; background: var(--surface3); border-radius: 2px; overflow: hidden; margin-bottom: 8px; }
+  .status-fill  { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.35s, background 0.3s; width: 0%; }
+  .status-label { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-mid); text-align: center; }
+
+  /* ── OUTPUT CARD ────────────────────────────────── */
+  #output-section { display: none; margin-top: 20px; width: 100%; max-width: 720px; }
+  #output-section.visible { display: block; }
+
+  .output-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius); overflow: hidden;
+    animation: fadeUp 0.35s ease forwards;
+  }
+  @keyframes fadeUp { from { opacity:0; transform:translateY(12px); } to { opacity:1; transform:translateY(0); } }
+
+  .thumb-wrap {
+    position: relative; background: #000;
+    display: flex; justify-content: center; overflow: hidden; max-height: 340px;
+  }
+  #thumb-img { width: 100%; object-fit: cover; display: block; opacity: 0.85; }
+
+  .thumb-overlay {
+    position: absolute; bottom: 0; left: 0; right: 0;
+    padding: 24px 22px 16px;
+    background: linear-gradient(transparent, rgba(8,8,15,0.93));
+  }
+  .video-title {
+    font-family: 'Clash Display', 'Syne', sans-serif;
+    font-size: clamp(14px, 3vw, 18px); font-weight: 600;
+    letter-spacing: -0.3px; color: #fff; line-height: 1.3; margin-bottom: 5px;
+  }
+  .video-meta {
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    color: rgba(255,255,255,0.5); display: flex; gap: 12px; flex-wrap: wrap;
+  }
+
+  .stats-strip {
+    padding: 14px 22px; border-top: 1px solid var(--border);
+    display: grid; grid-template-columns: repeat(3, 1fr);
+  }
+  .stat-item { text-align: center; padding: 0 8px; border-right: 1px solid var(--border); }
+  .stat-item:last-child { border-right: none; }
+  .stat-label { font-family: 'DM Mono', monospace; font-size: 9px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-mid); margin-bottom: 4px; }
+  .stat-value { font-family: 'Clash Display', 'Syne', sans-serif; font-size: 15px; font-weight: 600; color: var(--text); letter-spacing: -0.3px; }
+
+  .output-actions { padding: 14px 22px; border-top: 1px solid var(--border); display: flex; gap: 10px; }
+
+  .save-btn {
+    flex: 1; background: var(--accent); color: #fff;
+    font-family: 'Syne', sans-serif; font-weight: 700; font-size: 14px;
+    border: none; border-radius: 10px; padding: 13px; cursor: pointer;
+    text-decoration: none; text-align: center;
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    transition: opacity 0.15s; -webkit-tap-highlight-color: transparent;
+  }
+  .save-btn:hover { opacity: 0.85; }
+
+  .again-btn {
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: 'Syne', sans-serif; font-weight: 600; font-size: 14px;
+    border-radius: 10px; padding: 13px 18px; cursor: pointer;
+    transition: border-color 0.15s; white-space: nowrap;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .again-btn:hover { border-color: var(--border2); }
+
+  /* ── INSTANCE STATUS BAR ────────────────────────── */
+  #instance-bar {
+    width: 100%; max-width: 720px; margin-top: 16px;
+    border-radius: 12px; border: 1px solid var(--border);
+    background: var(--surface); overflow: hidden;
+    transition: border-color 0.3s;
+  }
+  #instance-bar.ok    { border-color: rgba(52,211,153,0.3); }
+  #instance-bar.error { border-color: rgba(248,113,113,0.3); }
+  #instance-bar.warn  { border-color: rgba(249,115,22,0.3); }
+
+  .inst-inner { padding: 12px 18px; display: flex; align-items: center; gap: 14px; }
+
+  .inst-icon {
+    width: 28px; height: 28px; border-radius: 7px;
+    background: var(--surface2); border: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; flex-shrink: 0; transition: background 0.3s, border-color 0.3s;
+  }
+  #instance-bar.ok    .inst-icon { background: rgba(52,211,153,0.1); border-color: rgba(52,211,153,0.3); }
+  #instance-bar.error .inst-icon { background: rgba(248,113,113,0.1); border-color: rgba(248,113,113,0.3); }
+
+  .inst-text-wrap { flex: 1; min-width: 0; }
+  .inst-label { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text-mid); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.3s; }
+  .inst-sub   { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--text-dim); margin-top: 2px; }
+  #instance-bar.ok    .inst-label { color: var(--green); }
+  #instance-bar.error .inst-label { color: var(--red); }
+  #instance-bar.warn  .inst-label { color: var(--orange); }
+
+  .inst-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); flex-shrink: 0; animation: blink 1.4s infinite; }
+  .inst-dot.ok    { background: var(--green);  animation: none; }
+  .inst-dot.warn  { background: var(--orange); animation: none; }
+  .inst-dot.error { background: var(--red);    animation: none; }
+  @keyframes blink { 0%,100%{opacity:0.2} 50%{opacity:1} }
+
+  .mobile-note {
+    display: none; width: 100%; max-width: 720px; margin-top: 14px;
+    padding: 11px 16px; border-radius: 10px;
+    border: 1px solid var(--border); background: var(--surface);
+    font-family: 'DM Mono', monospace; font-size: 11px;
+    color: var(--text-mid); line-height: 1.6; text-align: center;
+  }
+  @media (hover: none) and (pointer: coarse) { .mobile-note { display: block; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow"><span>//</span> SHORTS EXPORT TOOL</div>
+  <div class="logo">Shorts<em>Drop</em></div>
+  <div class="tagline">Paste a YouTube Shorts link, get the highest<br>resolution MP4 — no watermarks, no signup.</div>
+</header>
+
+<div class="card">
+
+  <div class="section-header">
+    <div class="section-num">01</div>
+    <div class="section-title">Single Export</div>
+  </div>
+
+  <div class="input-section">
+    <div class="field-label">Paste YouTube Shorts URL</div>
+    <div class="input-wrap">
+      <input type="url" id="url-input" class="url-input"
+        placeholder="https://youtube.com/shorts/..."
+        autocomplete="off" autocorrect="off" spellcheck="false">
+      <button class="paste-btn" id="paste-btn">Paste</button>
+    </div>
+    <div class="url-chip" id="url-chip">
+      <div class="chip-dot"></div>
+      <span id="url-chip-text"></span>
+    </div>
+  </div>
+
+  <div class="error-box" id="error-box">
+    <span>⚠️</span>
+    <span id="error-text"></span>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn-clear" id="clear-btn">Clear</button>
+    <button class="btn-download" id="main-btn" disabled>
+      <span id="btn-icon">↓</span>
+      <span id="btn-label">Download MP4</span>
+    </button>
+  </div>
+
+  <div id="status-panel">
+    <div class="status-track"><div class="status-fill" id="status-fill"></div></div>
+    <div class="status-label" id="status-label">Working…</div>
+  </div>
+
+</div>
+
+<!-- Output -->
+<div id="output-section">
+  <div class="output-card">
+    <div class="section-header">
+      <div class="section-num" style="background:rgba(52,211,153,0.1);border-color:var(--green);color:var(--green)">✓</div>
+      <div class="section-title">Ready to Download</div>
+    </div>
+    <div class="thumb-wrap" id="thumb-wrap">
+      <img id="thumb-img" src="" alt="">
+      <div class="thumb-overlay">
+        <div class="video-title" id="video-title">YouTube Short</div>
+        <div class="video-meta">
+          <span id="meta-author"></span>
+          <span id="meta-res">Best available quality</span>
+        </div>
+      </div>
+    </div>
+    <div class="stats-strip">
+      <div class="stat-item"><div class="stat-label">Quality</div><div class="stat-value" id="stat-quality">Max</div></div>
+      <div class="stat-item"><div class="stat-label">Format</div><div class="stat-value">MP4</div></div>
+      <div class="stat-item"><div class="stat-label">Codec</div><div class="stat-value" id="stat-codec">H264</div></div>
+    </div>
+    <div class="output-actions">
+      <a class="save-btn" id="save-btn" href="#" download>↓ Save MP4</a>
+      <button class="again-btn" id="again-btn">Download Another</button>
+    </div>
+  </div>
+</div>
+
+<!-- Instance status -->
+<div id="instance-bar">
+  <div class="inst-inner">
+    <div class="inst-icon" id="inst-icon">🔌</div>
+    <div class="inst-text-wrap">
+      <div class="inst-label" id="inst-label">Loading instance list…</div>
+      <div class="inst-sub" id="inst-sub">Powered by cobalt open-source network</div>
+    </div>
+    <div class="inst-dot" id="inst-dot"></div>
+  </div>
+</div>
+
+<div class="mobile-note">
+  📱 On iOS: tap <strong>Save MP4</strong>, then tap & hold the link → "Download Linked File" if it opens in Safari instead.
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────
+//  Config
+// ─────────────────────────────────────────────────────────
+// The instances list endpoint — returns array of cobalt instances
+// Format ref: https://instances.cobalt.best/api
+const INSTANCE_LIST_URL = 'https://instances.cobalt.best/instances.json';
+
+// Hard-coded fallbacks in case the list API is down
+// These are community instances with cors:true, auth:false as of early 2026
+const FALLBACK_INSTANCES = [
+  'https://co.wuk.sh',
+  'https://cobalt.urduhack.com',
+  'https://cobalt.api.timelessnesses.me',
+  'https://api.co.rooot.gay',
+];
+
+const MAX_ATTEMPTS = 8; // how many instances to race in parallel
+
+// ─────────────────────────────────────────────────────────
+//  State
+// ─────────────────────────────────────────────────────────
+let instancePool = [];
+let isWorking    = false;
+
+// ─────────────────────────────────────────────────────────
+//  DOM refs
+// ─────────────────────────────────────────────────────────
+const urlInput   = document.getElementById('url-input');
+const pasteBtn   = document.getElementById('paste-btn');
+const urlChip    = document.getElementById('url-chip');
+const chipText   = document.getElementById('url-chip-text');
+const clearBtn   = document.getElementById('clear-btn');
+const mainBtn    = document.getElementById('main-btn');
+const btnIcon    = document.getElementById('btn-icon');
+const btnLabel   = document.getElementById('btn-label');
+const errorBox   = document.getElementById('error-box');
+const errorText  = document.getElementById('error-text');
+const statusPanel = document.getElementById('status-panel');
+const statusFill = document.getElementById('status-fill');
+const statusLabel = document.getElementById('status-label');
+const outputSec  = document.getElementById('output-section');
+const thumbWrap  = document.getElementById('thumb-wrap');
+const thumbImg   = document.getElementById('thumb-img');
+const videoTitle = document.getElementById('video-title');
+const metaAuthor = document.getElementById('meta-author');
+const metaRes    = document.getElementById('meta-res');
+const statQuality = document.getElementById('stat-quality');
+const statCodec   = document.getElementById('stat-codec');
+const saveBtn    = document.getElementById('save-btn');
+const againBtn   = document.getElementById('again-btn');
+const instBar    = document.getElementById('instance-bar');
+const instIcon   = document.getElementById('inst-icon');
+const instLabel  = document.getElementById('inst-label');
+const instSub    = document.getElementById('inst-sub');
+const instDot    = document.getElementById('inst-dot');
+
+// ─────────────────────────────────────────────────────────
+//  URL helpers
+// ─────────────────────────────────────────────────────────
+function isValidShorts(raw) {
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.replace(/^www\./, '');
+    if (host === 'youtube.com' && u.pathname.startsWith('/shorts/')) return true;
+    if (host === 'youtu.be') return true; // short links also valid
+    return false;
+  } catch { return false; }
+}
+
+function cleanURL(raw) {
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.replace(/^www\./, '');
+    if (host === 'youtu.be') {
+      return `https://youtube.com/shorts${u.pathname}`;
+    }
+    // Keep only path (removes tracking params)
+    return `https://www.youtube.com${u.pathname}`;
+  } catch { return raw.trim(); }
+}
+
+function videoId(raw) {
+  try {
+    const u = new URL(raw.trim());
+    const host = u.hostname.replace(/^www\./, '');
+    if (host === 'youtube.com') return u.pathname.split('/shorts/')[1]?.split('/')[0] || null;
+    if (host === 'youtu.be') return u.pathname.slice(1).split('/')[0];
+  } catch {}
+  return null;
+}
+
+// ─────────────────────────────────────────────────────────
+//  UI helpers
+// ─────────────────────────────────────────────────────────
+function setInst(state, label, sub) {
+  instBar.className   = state === 'ok' ? 'ok' : state === 'error' ? 'error' : state === 'warn' ? 'warn' : '';
+  instLabel.textContent = label;
+  instSub.textContent   = sub || 'Cobalt open-source network';
+  instDot.className     = 'inst-dot' + (state !== 'loading' ? ` ${state}` : '');
+  instIcon.textContent  = state === 'ok' ? '✓' : state === 'error' ? '✕' : state === 'warn' ? '⚠️' : '🔌';
+}
+
+function setProgress(pct, label) {
+  statusFill.style.width      = pct + '%';
+  statusFill.style.background = pct >= 100 ? 'var(--green)' : 'var(--accent)';
+  statusLabel.textContent     = label;
+  statusPanel.classList.add('visible');
+}
+
+function hideProgress() {
+  statusPanel.classList.remove('visible');
+  statusFill.style.width = '0%';
+}
+
+function showError(msg) {
+  errorText.textContent = msg;
+  errorBox.classList.add('visible');
+}
+
+function hideError() { errorBox.classList.remove('visible'); }
+
+function validateInput(val) {
+  const v = val.trim();
+  if (!v) {
+    urlInput.className = 'url-input';
+    urlChip.className  = 'url-chip';
+    mainBtn.disabled   = true;
+    clearBtn.classList.remove('visible');
+    hideError();
+    return;
+  }
+  clearBtn.classList.add('visible');
+  if (isValidShorts(v)) {
+    urlInput.className = 'url-input valid';
+    urlChip.className  = 'url-chip ok visible';
+    chipText.textContent = 'Valid YouTube Shorts URL';
+    mainBtn.disabled   = instancePool.length === 0;
+    hideError();
+  } else {
+    urlInput.className = 'url-input invalid';
+    urlChip.className  = 'url-chip err visible';
+    chipText.textContent = 'Must be a youtube.com/shorts/… link';
+    mainBtn.disabled   = true;
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+//  Instance loading
+// ─────────────────────────────────────────────────────────
+async function loadInstances() {
+  setInst('loading', 'Loading instance list…', 'Cobalt open-source network');
+  try {
+    const res  = await fetch(INSTANCE_LIST_URL, { signal: AbortSignal.timeout(8000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list = await res.json();
+
+    // Filter: online + no auth + CORS enabled + supports youtube shorts
+    // Schema: { api, protocol, online, info: { auth, cors }, services: { "youtube shorts": true } }
+    const valid = list.filter(i =>
+      i.online === true &&
+      i.info?.auth  === false &&
+      i.info?.cors  === true  &&
+      i.services?.['youtube shorts'] === true
+    );
+
+    // Sort by score descending (higher = more reliable), take top 8
+    valid.sort((a, b) => (b.score || 0) - (a.score || 0));
+    instancePool = valid.slice(0, 8).map(i => `${i.protocol || 'https'}://${i.api}`);
+
+    if (instancePool.length === 0) throw new Error('No eligible instances');
+
+    setInst('ok',
+      `${instancePool.length} instance${instancePool.length > 1 ? 's' : ''} ready`,
+      `Best: ${instancePool[0].replace('https://', '')}`
+    );
+
+    // Re-enable button if URL was already typed
+    if (isValidShorts(urlInput.value)) mainBtn.disabled = false;
+
+  } catch (err) {
+    // Use fallbacks silently
+    instancePool = [...FALLBACK_INSTANCES];
+    setInst('warn',
+      'Using fallback instances',
+      `Instance list unavailable — ${err.message}`
+    );
+    if (isValidShorts(urlInput.value)) mainBtn.disabled = false;
+  }
+}
+
+// ─────────────────────────────────────────────────────────
+//  Core: try one cobalt instance
+// ─────────────────────────────────────────────────────────
+async function tryCobalt(baseUrl, ytUrl) {
+  // Cobalt v10 API: POST / with Content-Type + Accept: application/json
+  const res = await fetch(`${baseUrl}/`, {
+    method: 'POST',
+    headers: {
+      'Accept':       'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      url:                ytUrl,
+      videoQuality:       'max',
+      youtubeVideoCodec:  'h264',   // h264 = widest device compat
+      filenameStyle:      'pretty',
+      downloadMode:       'auto',
+      disableMetadata:    false,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+
+  if (data.status === 'error') {
+    throw new Error(data.error?.code || 'cobalt error');
+  }
+  if (data.status === 'tunnel' || data.status === 'redirect') {
+    return { url: data.url, filename: data.filename || 'short.mp4' };
+  }
+  throw new Error(`Unexpected status: ${data.status}`);
+}
+
+// ─────────────────────────────────────────────────────────
+//  Download flow
+// ─────────────────────────────────────────────────────────
+async function doDownload() {
+  if (isWorking) return;
+  const raw = urlInput.value.trim();
+  if (!isValidShorts(raw)) return;
+
+  isWorking = true;
+  hideError();
+  outputSec.classList.remove('visible');
+  mainBtn.disabled  = true;
+  btnIcon.textContent  = '⚙️';
+  btnLabel.textContent = 'Working…';
+
+  const ytUrl = cleanURL(raw);
+  const vid   = videoId(raw);
+  const pool = instancePool.slice(0, Math.min(MAX_ATTEMPTS, instancePool.length));
+
+  setProgress(15, `Racing ${pool.length} instances in parallel…`);
+  setInst('loading', `Trying ${pool.length} instances simultaneously…`, 'Cobalt open-source network');
+
+  // Race all instances at once — first to respond wins, rest are cancelled
+  let dlUrl  = null;
+  let dlFile = 'short.mp4';
+  let winnerName = '';
+
+  // Each race entry rejects on failure so Promise.any() skips it automatically
+  const race = pool.map(inst =>
+    tryCobalt(inst, ytUrl).then(result => ({ result, inst }))
+  );
+
+  let raceResult;
+  try {
+    raceResult = await Promise.any(race);
+  } catch (aggErr) {
+    // AggregateError — every instance failed
+    isWorking = false;
+    hideProgress();
+    mainBtn.disabled  = false;
+    btnIcon.textContent  = '↓';
+    btnLabel.textContent = 'Download MP4';
+    const msgs = aggErr.errors?.map(e => e.message).filter(Boolean).join(' | ') || 'all instances failed';
+    showError(
+      `All ${pool.length} instances failed simultaneously. YouTube's bot protection is likely very active right now. ` +
+      `Try again in a few minutes. (${msgs})`
+    );
+    setInst('error', 'All instances failed', 'Try again in a few minutes');
+    return;
+  }
+
+  dlUrl      = raceResult.result.url;
+  dlFile     = raceResult.result.filename;
+  winnerName = raceResult.inst.replace('https://', '');
+  setInst('ok', `Won: ${winnerName}`, `First of ${pool.length} to respond`);
+  setProgress(70, `Got response from ${winnerName}…`);
+
+  setProgress(75, 'Fetching metadata…');
+
+  // Thumbnail — YouTube serves hqdefault without auth
+  if (vid) {
+    thumbImg.src = `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`;
+    thumbImg.onerror = () => { thumbWrap.style.display = 'none'; };
+  } else {
+    thumbWrap.style.display = 'none';
+  }
+
+  // oEmbed for title + author (no API key needed, no CORS issues)
+  try {
+    const oe = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/shorts/${vid}`)}&format=json`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (oe.ok) {
+      const d = await oe.json();
+      videoTitle.textContent = d.title      || 'YouTube Short';
+      metaAuthor.textContent = d.author_name || '';
+    }
+  } catch { /* non-fatal */ }
+
+  statQuality.textContent = 'Max';
+  statCodec.textContent   = 'H264';
+  metaRes.textContent     = 'Best available quality';
+
+  saveBtn.href     = dlUrl;
+  saveBtn.download = dlFile;
+
+  setProgress(100, 'Done!');
+  setTimeout(() => {
+    hideProgress();
+    outputSec.classList.add('visible');
+    outputSec.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 350);
+
+  mainBtn.disabled  = false;
+  btnIcon.textContent  = '↓';
+  btnLabel.textContent = 'Download MP4';
+  isWorking = false;
+}
+
+// ─────────────────────────────────────────────────────────
+//  Event listeners
+// ─────────────────────────────────────────────────────────
+urlInput.addEventListener('input', e => validateInput(e.target.value));
+
+urlInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !mainBtn.disabled) doDownload();
+});
+
+pasteBtn.addEventListener('click', async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    urlInput.value = text;
+    validateInput(text);
+  } catch { urlInput.focus(); }
+});
+
+mainBtn.addEventListener('click', doDownload);
+
+clearBtn.addEventListener('click', () => {
+  urlInput.value = '';
+  validateInput('');
+  hideProgress();
+  hideError();
+  outputSec.classList.remove('visible');
+  isWorking    = false;
+  btnIcon.textContent  = '↓';
+  btnLabel.textContent = 'Download MP4';
+});
+
+againBtn.addEventListener('click', () => {
+  outputSec.classList.remove('visible');
+  urlInput.value = '';
+  validateInput('');
+  hideProgress();
+  hideError();
+  isWorking    = false;
+  btnIcon.textContent  = '↓';
+  btnLabel.textContent = 'Download MP4';
+  urlInput.focus();
+});
+
+// ─────────────────────────────────────────────────────────
+//  Boot
+// ─────────────────────────────────────────────────────────
+loadInstances();
+</script>
+</body>
+</html>
